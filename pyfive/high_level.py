@@ -91,8 +91,8 @@ class Group(Mapping):
         return Group(obj_name, dataobjs, self)[additional_obj]
 
     def __iter__(self):
-        for k in self._links.keys():
-            yield k
+        """TODO: Implement this function"""
+        return iter(self._links)
 
     def visit(self, func):
         """
