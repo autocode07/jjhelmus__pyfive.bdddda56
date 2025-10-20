@@ -221,24 +221,6 @@ class DataObjects(object):
             value = np.frombuffer(buf, dtype=dtype, count=count, offset=offset)
         return value
 
-    def _vlen_size_and_data(self, buf, offset):
-        """ Extract the length and data of a variables length attr. """
-        # offset should be incremented by 16 after calling this method
-        vlen_size, = struct.unpack_from('<I', buf, offset=offset)
-        # section IV.B
-        # Data with a variable-length datatype is stored in the
-        # global heap of the HDF5 file. Global heap identifiers are
-        # stored in the data object storage.
-        gheap_id = _unpack_struct_from(GLOBAL_HEAP_ID, buf, offset+4)
-        gheap_address = gheap_id['collection_address']
-        if gheap_address not in self._global_heaps:
-            # load the global heap and cache the instance
-            gheap = GlobalHeap(self.fh, gheap_address)
-            self._global_heaps[gheap_address] = gheap
-        gheap = self._global_heaps[gheap_address]
-        vlen_data = gheap.objects[gheap_id['object_index']]
-        return vlen_size, vlen_data
-
     @property
     def shape(self):
         """ Shape of the dataset. """
@@ -309,13 +291,6 @@ class DataObjects(object):
                           if d['filter_id'] == GZIP_DEFLATE_FILTER][0]
             return gzip_entry['client_data'][0]
         return None
-
-    @property
-    def shuffle(self):
-        """ Boolean indicator if shuffle filter was applied. """
-        if self._filter_ids is None:
-            return False
-        return SHUFFLE_FILTER in self._filter_ids
 
     @property
     def fletcher32(self):
@@ -534,11 +509,6 @@ class DataObjects(object):
             address = struct.unpack_from('<Q', self.msg_data, offset)[0]
             links[name] = address
         return links
-
-    @property
-    def is_dataset(self):
-        """ True when DataObjects points to a dataset, False for a group. """
-        return len(self.find_msg_type(DATASPACE_MSG_TYPE)) > 0
 
 
 def determine_data_shape(buf, offset):
