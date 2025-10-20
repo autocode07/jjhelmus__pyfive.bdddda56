@@ -335,7 +335,8 @@ class Dataset(object):
     @property
     def shuffle(self):
         """ shuffle attribute. """
-        return self._dataobjects.shuffle
+        """TODO: Implement this function"""
+        pass
 
     @property
     def fletcher32(self):
