@@ -12,7 +12,7 @@ from .dataobjects import DataObjects
 from .misc_low_level import SuperBlock
 
 
-class Group(Mapping):
+class Group():
     """
     An HDF5 Group which may hold attributes, datasets, or other groups.
 
