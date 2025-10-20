@@ -167,14 +167,6 @@ class DataObjects(object):
         name = self.msg_data[offset:offset+name_size]
         name = name.strip(b'\x00').decode('utf-8')
         offset += _padded_size(name_size, padding_multiple)
-
-        # read in the datatype information
-        try:
-            dtype = DatatypeMessage(self.msg_data, offset).dtype
-        except NotImplementedError:
-            warnings.warn(
-                'Attribute %s type not implemented, set to None.' % (name, ))
-            return name, None
         offset += _padded_size(attr_dict['datatype_size'], padding_multiple)
 
         # read in the dataspace information
