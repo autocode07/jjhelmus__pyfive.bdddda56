@@ -193,33 +193,57 @@ class DataObjects(object):
 
     def _attr_value(self, dtype, buf, count, offset):
         """ Retrieve an HDF5 attribute value from a buffer. """
-        if isinstance(dtype, tuple):
-            dtype_class = dtype[0]
-            value = np.empty(count, dtype=np.object)
-            for i in range(count):
-                if dtype_class == 'VLEN_STRING':
-                    _, _, character_set = dtype
-                    _, vlen_data = self._vlen_size_and_data(buf, offset)
-                    if character_set == 0:
-                        # ascii character set, return as bytes
-                        value[i] = vlen_data
-                    else:
-                        value[i] = vlen_data.decode('utf-8')
-                    offset += 16
-                elif dtype_class == 'REFERENCE':
-                    address, = struct.unpack_from('<Q', buf, offset=offset)
-                    value[i] = Reference(address)
-                    offset += 8
-                elif dtype_class == "VLEN_SEQUENCE":
-                    base_dtype = dtype[1]
-                    vlen, vlen_data = self._vlen_size_and_data(buf, offset)
-                    value[i] = self._attr_value(base_dtype, vlen_data, vlen, 0)
-                    offset += 16
-                else:
-                    raise NotImplementedError
+        if not isinstance(dtype, tuple):
+            # Regular numpy dtype - read binary data and convert
+            byte_count = dtype.itemsize * count
+            data = buf[offset:offset + byte_count]
+            return np.frombuffer(data, dtype=dtype, count=count)
         else:
-            value = np.frombuffer(buf, dtype=dtype, count=count, offset=offset)
-        return value
+            # Special HDF5 dtype (tuple format)
+            dtype_class = dtype[0]
+        
+            if dtype_class == 'VLEN_STRING':
+                # Variable length string
+                values = []
+                current_offset = offset
+                for _ in range(count):
+                    vlen_size, vlen_data = self._vlen_size_and_data(buf, current_offset)
+                    # Decode the string data, removing null terminator if present
+                    string_value = vlen_data.rstrip(b'\x00').decode('utf-8')
+                    values.append(string_value)
+                    current_offset += 16  # Each vlen reference is 16 bytes
+                return np.array(values, dtype=object)
+            
+            elif dtype_class == 'VLEN_SEQUENCE':
+                # Variable length sequence
+                base_dtype = dtype[1]
+                values = []
+                current_offset = offset
+                for _ in range(count):
+                    vlen_size, vlen_data = self._vlen_size_and_data(buf, current_offset)
+                    # Parse the sequence data based on base dtype
+                    if isinstance(base_dtype, tuple):
+                        # Handle nested special types if needed
+                        raise NotImplementedError("Nested variable length types not supported")
+                    else:
+                        sequence_values = np.frombuffer(vlen_data, dtype=base_dtype)
+                    values.append(sequence_values)
+                    current_offset += 16  # Each vlen reference is 16 bytes
+                return np.array(values, dtype=object)
+            
+            elif dtype_class == 'REFERENCE':
+                # Object reference
+                ref_size = dtype[1]
+                if ref_size == 8:
+                    # 8-byte object references
+                    ref_data = buf[offset:offset + ref_size * count]
+                    ref_addresses = np.frombuffer(ref_data, dtype='<u8', count=count)
+                    return np.array([Reference(addr) for addr in ref_addresses])
+                else:
+                    raise NotImplementedError(f'Unsupported reference size: {ref_size}')
+                
+            else:
+                raise NotImplementedError(f'Unsupported dtype class: {dtype_class}')
 
     def _vlen_size_and_data(self, buf, offset):
         """ Extract the length and data of a variables length attr. """
