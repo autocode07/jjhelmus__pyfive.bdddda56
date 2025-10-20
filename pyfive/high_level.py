@@ -204,7 +204,7 @@ class File(Group):
 
     def close(self):
         """ Close the file. """
-        if self._close:
+        if self._close and hasattr(self._fh, 'close'):
             self._fh.close()
     __del__ = close
 
